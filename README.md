@@ -496,6 +496,8 @@ These are ideas, so they never block shipping.
 
 **What it does:** Runs `/audit`, fixes what it finds, and audits again, until only rare, minor issues are left. Anything that needs a human decision goes on a list for you. It doesn't commit unless you ask. This one can use a lot of tokens, and it tells you the worst case before it starts. Each round reuses the first round's project notes, runs your tests while the reviewers read, and makes unrelated fixes side by side.
 
+When a fix sets a number like a timeout, memory limit, rate limit, or scheduler timer, it looks at what really happens first. At the start it finds your monitoring, logs, and read-only database access, and asks which ones it may use. Then it picks each value from real numbers, such as "the slowest run in 30 days took 58 seconds, so the timeout is 90", and shows that math in the report. It only reads from production and never copies personal data out. If it can't find the numbers, it leaves the value for you to decide instead of guessing.
+
 **Audit and fix your current work:**
 
 ```text

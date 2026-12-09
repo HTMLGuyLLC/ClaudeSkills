@@ -21,6 +21,7 @@ Read `${CLAUDE_SKILL_DIR}/../audit/SKILL.md` first. If it's missing, stop and te
 - **Stay honest about "clean".** Use the outcome names under "Check the stop rules" exactly. A parked Critical or High, a Not verified lens, unread code, or a hit round cap all mean the work isn't clean, and the final message must say so first.
 - **People decide what code can't.** Park those items (see Sort) and keep fixing everything else.
 - **Fix the problem, not the neighborhood.** Make the smallest change that resolves each finding, plus the same flaw elsewhere. Loops that refactor create new findings forever.
+- **Measure, don't guess.** Any number that depends on how the system really behaves comes from real data, never from a "sensible default". See "Set values from real data".
 - **Don't commit, push, or deploy** unless the user asked.
 - **Leave other work alone.** Other sessions may share this checkout. Don't stage, stash, reset, or revert, and don't touch files a fix doesn't need. If a file changed in a way you didn't expect, stop and report it.
 
@@ -34,6 +35,29 @@ Read `${CLAUDE_SKILL_DIR}/../audit/SKILL.md` first. If it's missing, stop and te
 6. Record a restore point with `git stash create`. This changes nothing and prints a commit hash for tracked changes; if it prints nothing, use the hash from `git rev-parse HEAD`. That doesn't cover untracked files, so copy any in the scope to `.claude/audits/loop-YYYY-MM-DD-<label>-restore/`, keeping their paths.
 7. State the worst-case cost before Round 1: agents per round from the audit skill's sizing table, times max rounds, times about 120k tokens. At full size that's about 4.8M tokens, plus any verifier and fix agents.
 8. If the `personas` lens applies, settle the personas now, as audit Step 4 describes, while the user is present. If the list isn't saved, copy it to the ledger's `Personas` section. Every round uses that same list, and rounds never stop to ask about personas.
+9. Find the real data sources now, while the user is present. Look for connected MCP servers and CLIs for APM and error tracking, log search, cloud and container metrics, job and queue dashboards, product analytics, and read-only database access (a replica or a read-only role). Check the project's docs and env files for which ones it uses. Run one cheap query against each to prove access works. Ask the user which ones the loop may query read-only while they're away, and list the approved ones in the ledger's `Data sources` section. Rounds never stop to ask about data access.
+
+## Set values from real data
+
+A guessed limit is a finding waiting to happen: too low and it breaks under real load, too high and it hides a problem or wastes money. So whenever a finding or a fix touches a value like these, measure first:
+
+- Timeouts, retries, and backoff
+- Memory and CPU limits, worker and pool sizes, concurrency
+- Rate limits, batch and page sizes, queue and buffer sizes
+- Scheduler, cron, and group timers, cache TTLs, polling intervals
+- Alert thresholds and log or data retention
+
+How to measure:
+
+1. Query the approved sources for the real behavior over a window that includes peaks, ideally 30 days and never less than 7: p50, p95, p99, and max durations, peak memory per process, throughput, payload and row counts, and error and timeout rates. If it's a new code path with no history of its own, use the closest existing one.
+2. Pick the value from that data with stated headroom, such as "p99 is 41s and max is 58s, so the timeout is 90s". Fall back to a provider's documented limit only when it caps the value.
+3. Record the source, query, window, numbers, and the math in the ledger entry for that fix. Aggregates only: never copy customer rows, emails, or other personal data into the ledger, a report, or the chat.
+
+Production access is read-only, always. Use a replica or a read-only role when one exists, bound every query by time and add a `LIMIT`, and avoid queries that scan or lock large tables during busy hours. Never write, migrate, or change config in production, even to test a fix.
+
+If no approved source can answer the question, don't fall back to a default. Leave the value alone if nothing shows it's wrong. If the finding needs a new value, put it in Needs you with the exact query or dashboard that would settle it.
+
+Use the same data to sort findings. A claim like "this timeout is too short" or "this job could run out of memory" gets checked against what production really does, then confirmed, re-rated, or dismissed.
 
 ## The ledger
 
@@ -51,6 +75,8 @@ Commit allowed: <yes or no>
 
 ## Personas
 - `.claude/personas.md`, or the unsaved list for this loop
+## Data sources
+- <tool or connection>: what it can answer, read-only how
 ## Rounds
 | Round | New Critical | New High | New Medium | Fixed | Newly parked | Tests |
 
@@ -58,7 +84,7 @@ Commit allowed: <yes or no>
 ## Not reached
 - Areas the agents listed as unread
 ## Fixed
-- [round] <lens> `file:line`: what was fixed
+- [round] <lens> `file:line`: what was fixed (for a value: source, window, numbers, math)
 ## Needs you
 - <severity> `file:line`: what's needed and why it needs a person
 ## Rare edge cases (left alone)
@@ -81,6 +107,10 @@ and the new files listed by: git ls-files --others --exclude-standard
 Fixes can introduce new problems, so check them as closely as the original change.
 Don't re-raise anything below unless the code it depends on has changed:
 [Dismissed and Rare edge cases from the ledger]
+When a finding depends on real behavior (durations, memory, load, data size,
+error rates), check it read-only against these sources before rating it, and
+cite the numbers. Never copy personal data out of them:
+[Data sources from the ledger]
 ```
 
 Run the project's lint and tests each round, starting them in the same message as the agents, since those agents only read. If the changed code can't be run, say so in the ledger and mark `tests` Not verified rather than reporting a pass. Run `scanners.sh` in Round 1 and again if dependencies changed, which overrides audit Step 3. Retake the app measurements and screenshots before the agents start if the last fixes touched UI.
@@ -125,7 +155,7 @@ Write the report file from the audit skill's Step 7 using the last round's resul
 - **Outcome first:** Clean, Clean with caveats, Round cap, Stalled, or Blocked, in one line. If anything Critical or High is parked, say "Not ready to ship" and why.
 - **Needs you:** every item, with what to do. This is the main thing the user must read.
 - **Round table:** the counts for each round.
-- **What changed:** the fixes grouped by lens, and whether tests pass.
+- **What changed:** the fixes grouped by lens, and whether tests pass. For each value set from data, the numbers it came from.
 - **Rare edge cases left alone:** each with its trigger, so the user can disagree.
 - **Not verified:** what wasn't checked, and what would verify it.
 - **Ideas:** a short list.
