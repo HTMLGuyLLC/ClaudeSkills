@@ -506,7 +506,7 @@ These are ideas, so they never block shipping.
 
 ### `/loop-audit`
 
-**What it does:** Runs `/audit`, fixes what it finds, and audits again, until only rare, minor issues are left. Anything that needs a human decision goes on a list for you. It doesn't commit unless you ask. This one can use a lot of tokens, and it tells you the worst case before it starts. Each round reuses the first round's project notes, runs your tests while the reviewers read, and makes unrelated fixes side by side.
+**What it does:** Runs `/audit`, fixes what it finds, and audits again, until only rare, minor issues are left. Anything that needs a human decision goes on a list for you. It doesn't commit unless you ask. This one can use a lot of tokens, and it tells you the worst case before it starts. Typing the command isn't required: asking in plain words, such as "loop audit this", starts it too. Each round reuses the first round's project notes, runs your tests while the reviewers read, and makes unrelated fixes side by side.
 
 Like `/audit`, it sets limits, timeouts, and timers from your real production numbers, never from a default. It asks which data sources it may read before the first round, so it never stops to ask later. If it can't get the numbers for a value, it leaves that value on your list.
 

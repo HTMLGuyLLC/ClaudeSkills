@@ -580,10 +580,11 @@ for skill in "$repo"/skills/*/; do
   done < <(grep -oE '\$\{CLAUDE_SKILL_DIR\}/(scripts|references)/[A-Za-z0-9._-]+' "$skill/SKILL.md" | sed 's/.*}\///' | sort -u)
 done
 
-for skill in release loop-audit improve-deterministic cleanup test-optimize; do
+for skill in release improve-deterministic cleanup test-optimize; do
   grep -q '^disable-model-invocation: true$' "$repo/skills/$skill/SKILL.md" && pass || fail "$skill: must be typed to run"
 done
 grep -q '^disable-model-invocation:' "$repo/skills/personas/SKILL.md" && fail "personas: audit must be able to invoke it" || pass
+grep -q '^disable-model-invocation:' "$repo/skills/loop-audit/SKILL.md" && fail "loop-audit: Claude must be able to start it when asked in plain words" || pass
 
 # --- Audit bundles cover every lens exactly once, and never reuse a lens id
 audit_skill="$repo/skills/audit/SKILL.md"

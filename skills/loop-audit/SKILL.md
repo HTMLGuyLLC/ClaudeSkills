@@ -1,8 +1,7 @@
 ---
 name: loop-audit
-description: Repeatedly runs /audit, fixes what it finds, and audits again until only rare, low-priority edge cases remain. Only runs when typed as /loop-audit.
+description: Repeatedly runs /audit, fixes what it finds, and audits again until only rare, low-priority edge cases remain. Use when the user asks to audit and fix in a loop, "loop audit", or "audit until it's clean". Not for a single audit (use audit) or a bug hunt alone.
 argument-hint: "[audit scope] [lens or bundle,...] [--max n]"
-disable-model-invocation: true
 allowed-tools:
   - Bash(${CLAUDE_SKILL_DIR}/../audit/scripts/scope.sh *)
   - Bash(${CLAUDE_SKILL_DIR}/../audit/scripts/scanners.sh *)
