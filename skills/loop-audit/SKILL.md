@@ -26,7 +26,9 @@ Read `${CLAUDE_SKILL_DIR}/../audit/SKILL.md` first. If it's missing, stop and te
 
 ## Start
 
-1. Look for an unfinished ledger first: any `.claude/audits/loop-*.md` with `Status: running`. If one matches this request, continue from it, reuse its scope, lenses, and restore point, and skip the rest of Start. Say so.
+If you started this skill yourself rather than the user typing `/loop-audit`, ask first. Work out the scope (step 2, or the running ledger from step 1), then show the scope, lenses, max rounds and the worst-case cost from step 7, and wait for the user's yes before Round 1. Write nothing, including the ledger, the git exclude and restore copies, until they say yes. This also applies when resuming a running ledger.
+
+1. Look for an unfinished ledger first: any `.claude/audits/loop-*.md` with `Status: running`. If one matches this request, continue from it, reuse its scope, lenses, and restore point, and skip the rest of Start (the self-start check above still applies). Say so.
 2. Resolve the scope once with the audit skill's `scope.sh`, and keep that result for the whole loop. Never re-resolve it: after the first fix, `auto` would pick something else. Handle a failure, an empty scope, and `also_ahead` as audit Step 1 describes.
 3. If the scope is an open PR, its branch must be checked out, or the fixes land on the wrong code. If it isn't, stop and tell the user.
 4. If the code isn't the user's, such as someone else's PR, confirm before running its lint, tests, or binaries each round.

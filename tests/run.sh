@@ -585,6 +585,9 @@ for skill in release improve-deterministic cleanup test-optimize; do
 done
 grep -q '^disable-model-invocation:' "$repo/skills/personas/SKILL.md" && fail "personas: audit must be able to invoke it" || pass
 grep -q '^disable-model-invocation:' "$repo/skills/loop-audit/SKILL.md" && fail "loop-audit: Claude must be able to start it when asked in plain words" || pass
+gate=$(grep -n 'If you started this skill yourself.*wait for the user.s yes before Round 1.*Write nothing.*also applies when resuming' "$repo/skills/loop-audit/SKILL.md" | cut -d: -f1)
+step1=$(grep -n '^1\. Look for an unfinished ledger' "$repo/skills/loop-audit/SKILL.md" | cut -d: -f1)
+[ -n "$gate" ] && [ -n "$step1" ] && [ "$gate" -lt "$step1" ] && pass || fail "loop-audit: a self-started loop must wait for a yes before writing anything, resuming included"
 
 # --- Audit bundles cover every lens exactly once, and never reuse a lens id
 audit_skill="$repo/skills/audit/SKILL.md"
