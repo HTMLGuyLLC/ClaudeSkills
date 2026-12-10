@@ -58,6 +58,18 @@ Use them or fork them as you like. This repo doesn't take issues or pull request
 
 </details>
 
+<details>
+<summary><b>How it uses your real data</b></summary>
+
+Some problems depend on what really happens in production, like a timeout that's too short or a job that could run out of memory. For those, it checks your monitoring, logs, and read-only database access instead of guessing.
+
+- It finds the sources your project uses and asks which ones it may read. You can list them in `.claude/audit.md` under `## Data sources`, so it doesn't ask again.
+- It backs each finding with real numbers, such as "the slowest run in 30 days took 58 seconds".
+- When a fix sets a limit, timeout, or timer, it picks the value from those numbers and shows the math, such as "so the timeout is 90 seconds".
+- It only reads from production, and never copies personal data into the report.
+- If it can't get the numbers, it says what would settle the question, and asks you instead of picking a default.
+</details>
+
 #### What it checks
 
 Every topic gets a result, so nothing is skipped silently. Click one to see what it covers.
@@ -496,7 +508,7 @@ These are ideas, so they never block shipping.
 
 **What it does:** Runs `/audit`, fixes what it finds, and audits again, until only rare, minor issues are left. Anything that needs a human decision goes on a list for you. It doesn't commit unless you ask. This one can use a lot of tokens, and it tells you the worst case before it starts. Each round reuses the first round's project notes, runs your tests while the reviewers read, and makes unrelated fixes side by side.
 
-When a fix sets a number like a timeout, memory limit, rate limit, or scheduler timer, it looks at what really happens first. At the start it finds your monitoring, logs, and read-only database access, and asks which ones it may use. Then it picks each value from real numbers, such as "the slowest run in 30 days took 58 seconds, so the timeout is 90", and shows that math in the report. It only reads from production and never copies personal data out. If it can't find the numbers, it leaves the value for you to decide instead of guessing.
+Like `/audit`, it sets limits, timeouts, and timers from your real production numbers, never from a default. It asks which data sources it may read before the first round, so it never stops to ask later. If it can't get the numbers for a value, it leaves that value on your list.
 
 **Audit and fix your current work:**
 
