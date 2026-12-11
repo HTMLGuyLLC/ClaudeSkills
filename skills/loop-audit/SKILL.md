@@ -37,6 +37,7 @@ If you started this skill yourself rather than the user typing `/loop-audit`, as
 7. State the worst-case cost before Round 1: agents per round from the audit skill's sizing table, times max rounds, times about 120k tokens. At full size that's about 4.8M tokens, plus any verifier and fix agents.
 8. If the `personas` lens applies, settle the personas now, as audit Step 4 describes, while the user is present. If the list isn't saved, copy it to the ledger's `Personas` section. Every round uses that same list, and rounds never stop to ask about personas.
 9. Settle the real data sources now, as audit Step 2 and its `references/real-data.md` describe, while the user is present. Ask which ones the loop may query read-only while they're away, and list them in the ledger's `Data sources` section. Rounds never stop to ask about data access.
+10. Write the technical contract: turn the request (the user's words, the plan, the PR description, or the linked ticket) into plain bullets covering who uses it, whose data it is and who must not see it, the records it reads, creates, and changes, side effects outside the database (emails, charges, API calls, jobs), permissions for each action, the states that change what the user sees, and what's out of scope. Derive it from the request and the code, and don't ask the user for it. Where the request leaves a business rule open (money, deadlines, who can see what), show the user the contract and your assumption while they're present. Settle technical details yourself and write each assumption down. Save it in the ledger's `Contract` section. Every round's `correctness` lens checks the change against it, and a gap between the two is a finding. If the request can't be found, say so and skip this step.
 
 ## The ledger
 
@@ -52,6 +53,9 @@ Lenses: <all, or the selected ids>
 Max rounds: <n>
 Commit allowed: <yes or no>
 
+## Contract
+- Users, data ownership, records read and written, side effects, permissions, states, out of scope
+- Assumptions: <each one, and whether the user confirmed it>
 ## Personas
 - `.claude/personas.md`, or the unsaved list for this loop
 ## Data sources
@@ -87,6 +91,7 @@ Fixes can introduce new problems, so check them as closely as the original chang
 Don't re-raise anything below unless the code it depends on has changed:
 [Dismissed and Rare edge cases from the ledger]
 Approved data sources: [Data sources from the ledger]
+The change must meet this contract: [Contract from the ledger]
 ```
 
 Run the project's lint and tests each round, starting them in the same message as the agents, since those agents only read. If the changed code can't be run, say so in the ledger and mark `tests` Not verified rather than reporting a pass. Run `scanners.sh` in Round 1 and again if dependencies changed, which overrides audit Step 3. Retake the app measurements and screenshots before the agents start if the last fixes touched UI.
@@ -120,7 +125,7 @@ Stop at the first one that applies:
 
 ### 4. Fix
 
-Follow the audit skill's Step 8, including its parallel agents, working from highest severity down. A fix may touch files outside the scope when it has to. Add tests for changed behavior. Then run the tests covering those changes and repair anything that broke before starting the next round. Log each fix in the ledger with the files it changed.
+Follow the audit skill's Step 8, including its parallel agents, working from highest severity down. A fix may touch files outside the scope when it has to. Every Critical, High, or Medium fix gets a regression test that reproduces the finding. Run it before the fix and confirm it fails, then confirm it passes after, and keep it. If a finding truly can't be tested automatically, say why in the ledger's Fixed entry. Add tests for other changed behavior too. Then run the tests covering those changes and repair anything that broke before starting the next round. Log each fix in the ledger with the files it changed.
 
 Give the user one line per round: `Round 2: 1 High, 4 Medium, 5 fixed, 1 parked, tests pass.` Keep going without asking for approval.
 
