@@ -92,7 +92,7 @@ These ideas change how a wait feels, never what's true. Each of these is a findi
 - **try/catch** at real boundaries: external calls, parsing, background jobs, and top-level handlers. Unhandled rejections and swallowed errors are both findings.
 - **Degradation:** when a dependency is down, what still works? Fallbacks, circuit breakers, cached data, and queued work.
 - **Scaling:** stateless servers, connection pooling, rate limits and quotas from vendors, in-memory state or local files that break with two instances, cron jobs that run twice, and what happens at 10x traffic.
-- **Background work:** queues, dead-letter handling, safe re-runs, and jobs that survive a deploy.
+- **Background work:** queues, dead-letter handling, safe re-runs, and jobs that survive a deploy. A job takes ids and re-reads the records when it runs, not copies of them that go stale while it waits in the queue.
 - **Single points of failure** and graceful shutdown. Backups and restores for important data.
 
 **Don't flag:** retry and scaling machinery for a tool that's local, single-user, or low stakes.
@@ -106,10 +106,12 @@ Proactive error handling means anticipating failure before a user reports it.
 - User-facing errors say what happened and what to do next, keep the user's input, and offer a retry when it would help. No stack traces or raw codes.
 - Error boundaries in UI so one failure doesn't blank the page. Designed 404 and 500 pages.
 - Errors carry enough context to debug, and each one is either handled or reported, never dropped.
+- Every value of a status, enum, or state machine has a handled branch, and an unknown value fails loudly instead of falling through to a default.
 
 ## data
 
 - **Integrity:** constraints, foreign keys, and uniqueness in the database rather than only in app code.
+- **Hidden side effects:** cascade deletes and save, update, or delete hooks (ORM callbacks, database triggers) do what the caller expects. Deleting a parent shouldn't quietly wipe or orphan rows someone still needs, and a hook shouldn't send, charge, or loop when nobody asked.
 - **Transactions and rollback:** a multi-step write either fully happens or leaves no trace. Ask what state is left if any step fails partway.
   - Related writes share one transaction, and every error path rolls it back, including errors caught and handled in app code.
   - A database rollback can't undo outside effects like a charge, an email, or an API call. Run those after the commit, for example through an outbox, or define how each one gets undone, such as a refund.
