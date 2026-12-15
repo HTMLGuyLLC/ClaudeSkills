@@ -10,6 +10,7 @@ Use them or fork them as you like. This repo doesn't take issues or pull request
 | [`/loop-audit`](#loop-audit) | Checks your work, fixes what it finds, and repeats until it's clean |
 | [`/personas`](#personas) | Builds a list of the people who use your product, and lets them debate decisions |
 | [`/release`](#release) | Takes finished work all the way from commit to live release |
+| [`/review-prs`](#review-prs) | Reviews your team's pull requests as they come in, merges the clean ones, and sends back the rest |
 | [`/improve-deterministic`](#improve-deterministic) | Makes your rules-based logic more accurate, without AI in the final product |
 | [`/cleanup`](#cleanup) | Clears out finished worktrees and branches, and asks before touching unfinished work |
 | [`/test-optimize`](#test-optimize) | Makes your unit tests run faster without letting any of them catch less |
@@ -600,6 +601,36 @@ You can use `patch`, `minor`, `major`, or an exact version.
 - `--no-release` merges the PR, but doesn't publish a release.
 - `--no-merge` gets the PR ready, but leaves merging to you. It doesn't publish a release either.
 
+### `/review-prs`
+
+**What it does:** Acts as the gatekeeper for your team's pull requests. It watches the branches your code moves through, such as `dev`, then `staging`, then `main`. Each new PR gets a full review for bugs, regressions, side effects, and missing tests. If it needs work, the author gets one comment that says exactly what to fix. If it's clean and CI passed, it merges into the first branch and asks the author to test it there before moving it up. It keeps track of every push and reply, so nothing it asked for gets lost.
+
+**Start watching:**
+
+```text
+/review-prs
+```
+
+The first time, it reads your docs, CI, and branch rules to work out your repos and branch order, and asks you to confirm before saving them to `.claude/review-prs.md`. To change them later:
+
+```text
+/review-prs setup
+```
+
+**Check once, without watching:**
+
+```text
+/review-prs --once
+```
+
+**See what it would do, without commenting or merging:**
+
+```text
+/review-prs --report-only
+```
+
+It only merges into the first branch on its own. Moving work up to the next branch, and anything going to production, always waits for your yes, with the full list of changes shown first. It never uses an admin override or skips a check, and it never runs a PR's code against a shared server or database. If a PR is merged with open problems, failing checks, or no review, it tells you privately rather than calling anyone out on the PR. If your team reports bugs in Slack or Teams and Claude has a connector for it, it also checks that each fix covers what staff reported.
+
 ### `/improve-deterministic`
 
 **What it does:** Improves plain code or rules, like a spam filter or a support ticket sorter, by testing them against real examples. AI helps while you develop, but the finished logic has no AI in it, so it's cheap and predictable to run. It keeps a change only if the score really improves. Big labeling jobs run in parallel batches, and unrelated fixes can be tried side by side. Each one is still tested alone before it's kept.
@@ -704,7 +735,7 @@ Run `install.sh` again if a new skill was added.
 
 ### Optional tools
 
-`/release` and `/audit pr` need the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
+`/release`, `/review-prs`, and `/audit pr` need the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`.
 
 `/audit` uses more scanners if they're installed. None are required:
 

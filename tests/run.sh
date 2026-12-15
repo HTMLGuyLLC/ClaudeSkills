@@ -11,6 +11,7 @@ find_personas="$repo/skills/personas/scripts/find.sh"
 debate_path="$repo/skills/personas/scripts/debate-path.sh"
 cleanup_scan="$repo/skills/cleanup/scripts/scan.sh"
 cleanup_remove="$repo/skills/cleanup/scripts/remove.sh"
+watch_prs="$repo/skills/review-prs/scripts/watch.sh"
 work=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$work"' EXIT
 failures=0
@@ -49,6 +50,7 @@ case "$1 $2" in
   "repo view") echo o/r ;;
   "pr list") [ -z "${STUB_PR_FAIL:-}" ] || exit 1; answer "${STUB_PRS:-[]}" ;;
   "api graphql") answer "${STUB_THREADS:-$no_threads}" ;;
+  "api user") answer '{"login":"me"}' ;;
   "pr checks")
     case "${STUB_CHECKS:-pass}" in
       pass) answer '[{"name":"ci","bucket":"pass"}]' ;;
@@ -588,6 +590,57 @@ grep -q '^disable-model-invocation:' "$repo/skills/loop-audit/SKILL.md" && fail 
 gate=$(grep -n 'If you started this skill yourself.*wait for the user.s yes before Round 1.*Write nothing.*also applies when resuming' "$repo/skills/loop-audit/SKILL.md" | cut -d: -f1)
 step1=$(grep -n '^1\. Look for an unfinished ledger' "$repo/skills/loop-audit/SKILL.md" | cut -d: -f1)
 [ -n "$gate" ] && [ -n "$step1" ] && [ "$gate" -lt "$step1" ] && pass || fail "loop-audit: a self-started loop must wait for a yes before writing anything, resuming included"
+
+# --- review-prs: the watcher reports only real changes
+pr() { # <number> [jq overrides]
+  local over=${2:-}
+  [ -n "$over" ] || over='{}'
+  jq -cn --argjson n "$1" --argjson over "$over" '{number: $n, title: "t\($n)", state: "OPEN",
+    author: {login: "dev", is_bot: false}, baseRefName: "dev", headRefName: "feature", headRefOid: "aaaaaaaaaaaa",
+    comments: [], reviews: [], mergedBy: null} + $over'
+}
+watch() { # <state dir> <prs json array> [extra args...]
+  local dir=$1 prs=$2; shift 2
+  PATH="$stub:$PATH" STUB_PRS="$prs" bash "$watch_prs" --state "$dir" --bases dev,staging,main --once "$@" o/r 2>&1
+}
+wdir="$work/watch"
+base_prs="[$(pr 1),$(pr 2 '{"headRefName":"dev","baseRefName":"staging"}')]"
+out=$(watch "$wdir" "$base_prs")
+expect "watch: first run saves a baseline" "baseline: 2 PRs" "$out"
+reject "watch: baseline reports nothing as new" "NEW" "$out"
+expect "watch: nothing moved" "no changes" "$(watch "$wdir" "$base_prs")"
+
+out=$(watch "$wdir" "[$(pr 1),$(pr 2 '{"headRefName":"dev","baseRefName":"staging"}'),$(pr 3)]")
+expect "watch: new PR" "NEW o/r#3 by dev -> dev [OPEN] t3" "$out"
+expect "watch: the change is saved" "no changes" "$(watch "$wdir" "[$(pr 1),$(pr 2 '{"headRefName":"dev","baseRefName":"staging"}'),$(pr 3)]")"
+
+moved="[$(pr 1 '{"headRefOid":"bbbbbbbbbbbb"}'),$(pr 2 '{"headRefName":"dev","baseRefName":"staging","headRefOid":"cccccccccccc"}'),$(pr 3)]"
+out=$(watch "$wdir" "$moved")
+expect "watch: push to a feature PR" "CHANGED o/r#1 (dev -> dev) t1: new push aaaaaaaaa->bbbbbbbbb" "$out"
+reject "watch: a promotion PR moving with its branch is not a push" "o/r#2" "$out"
+
+replied="[$(pr 1 '{"headRefOid":"bbbbbbbbbbbb","comments":[{"author":{"login":"me"},"authorAssociation":"MEMBER"},{"author":{"login":"ci[bot]"}},{"author":{"login":"reviewer-app"},"authorAssociation":"NONE"}]}'),$(pr 2 '{"headRefName":"dev","baseRefName":"staging","headRefOid":"cccccccccccc"}'),$(pr 3)]"
+expect "watch: own and bot replies are ignored" "no changes" "$(watch "$wdir" "$replied")"
+replied="[$(pr 1 '{"headRefOid":"bbbbbbbbbbbb","comments":[{"author":{"login":"dev"},"authorAssociation":"NONE"}]}'),$(pr 2 '{"headRefName":"dev","baseRefName":"staging","headRefOid":"cccccccccccc"}'),$(pr 3)]"
+expect "watch: a reply from the author" "CHANGED o/r#1 (dev -> dev) t1: replies 0->1" "$(watch "$wdir" "$replied")"
+
+merged="[$(pr 1 '{"headRefOid":"bbbbbbbbbbbb","comments":[{"author":{"login":"dev"},"authorAssociation":"NONE"}],"state":"MERGED","mergedBy":{"login":"lead"}}'),$(pr 2 '{"headRefName":"dev","baseRefName":"staging","headRefOid":"cccccccccccc"}'),$(pr 3)]"
+expect "watch: merged by someone" "state OPEN->MERGED by lead" "$(watch "$wdir" "$merged")"
+
+skipped="$merged"
+skipped="${skipped%]},$(pr 4 '{"author":{"login":"me"}}'),$(pr 5 '{"author":{"login":"renovate[bot]","is_bot":true}}'),$(pr 6 '{"baseRefName":"other"}')]"
+expect "watch: own PRs, bots and unwatched branches are skipped" "no changes" "$(watch "$wdir" "$skipped")"
+
+cp "$wdir/snapshot.jsonl" "$work/snap.before"
+out=$(PATH="$stub:$PATH" STUB_PR_FAIL=1 bash "$watch_prs" --state "$wdir" --bases dev --once o/r 2>&1); code=$?
+[ "$code" = 1 ] && pass || fail "watch: gh failure must exit 1, got $code: $out"
+cmp -s "$wdir/snapshot.jsonl" "$work/snap.before" && pass || fail "watch: a gh failure must not change the snapshot"
+out=$(PATH="$stub:$PATH" STUB_PR_FAIL=1 bash "$watch_prs" --state "$work/watch-new" --bases dev --once o/r 2>&1)
+expect "watch: a failed first run saves no baseline" "no baseline saved" "$out"
+[ ! -f "$work/watch-new/snapshot.jsonl" ] && pass || fail "watch: a failed first run must not save an empty baseline"
+out=$(bash "$watch_prs" --bases dev o/r 2>&1); code=$?
+[ "$code" = 2 ] && pass || fail "watch: missing --state must exit 2, got $code"
+grep -q '^disable-model-invocation: true' "$repo/skills/review-prs/SKILL.md" && pass || fail "review-prs: only the user may start it, since it merges"
 
 # --- Audit bundles cover every lens exactly once, and never reuse a lens id
 audit_skill="$repo/skills/audit/SKILL.md"
