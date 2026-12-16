@@ -11,7 +11,7 @@
 set -uo pipefail
 
 POLL_SECONDS=300  # 5 minutes: people push and reply in bursts, and each poll costs one API call per repo
-SINCE_DAYS=3      # PRs updated in the last 3 days, so a reply on an older PR is still seen
+SINCE_DAYS=2      # PRs updated in the last 2 days: recent work, plus a day of slack for a slow reply
 MAX_HOURS=10      # about one working day, so a forgotten watcher stops on its own
 MAX_ERRORS=3      # consecutive gh failures before giving up instead of retrying forever
 LIST_LIMIT=200    # per repo per poll; a warning prints if a repo reaches it
@@ -34,7 +34,7 @@ done
 mkdir -p "$state" || exit 2
 snap="$state/snapshot.jsonl"
 bases_json=$(jq -cn --arg b "$bases" '$b | split(",") | map(select(length > 0))')
-since=$(date -u -d "-$SINCE_DAYS days" +%F 2>/dev/null || date -u -v-"$SINCE_DAYS"d +%F)
+since=$(date -u -d "-$SINCE_DAYS days" +%FT%TZ 2>/dev/null || date -u -v-"$SINCE_DAYS"d +%FT%TZ)
 
 me=$(gh api user --jq .login) && [ -n "$me" ] || { echo "error: gh isn't signed in" >&2; exit 1; }
 
@@ -42,7 +42,8 @@ me=$(gh api user --jq .login) && [ -n "$me" ] || { echo "error: gh isn't signed 
 snapshot() {
   local repo out count all=''
   for repo in "${repos[@]}"; do
-    out=$(gh pr list -R "$repo" --state all --search "updated:>=$since" --limit "$LIST_LIMIT" \
+    # Own PRs are dropped in the search, not after it, so they don't use up LIST_LIMIT.
+    out=$(gh pr list -R "$repo" --state all --search "updated:>=$since -author:$me" --limit "$LIST_LIMIT" \
       --json number,author,baseRefName,headRefName,state,headRefOid,comments,reviews,mergedBy,title) || return 1
     count=$(jq length <<<"$out") || return 1
     [ "$count" -lt "$LIST_LIMIT" ] || echo "warning: $repo hit $LIST_LIMIT PRs; older ones may be missed" >&2

@@ -45,6 +45,7 @@ for ((i = 0; i < ${#args[@]}; i++)); do
   [ "${args[$i]}" = --jq ] && jq_expr=${args[$((i + 1))]}
 done
 answer() { if [ -n "$jq_expr" ]; then printf '%s' "$1" | jq -r "$jq_expr"; else printf '%s\n' "$1"; fi; }
+[ -z "${STUB_ARGS_LOG:-}" ] || printf '%s\n' "$*" >> "$STUB_ARGS_LOG"
 case "$1 $2" in
   "pr view") answer "${STUB_VIEW:?}" ;;
   "repo view") echo o/r ;;
@@ -630,6 +631,18 @@ expect "watch: merged by someone" "state OPEN->MERGED by lead" "$(watch "$wdir" 
 skipped="$merged"
 skipped="${skipped%]},$(pr 4 '{"author":{"login":"me"}}'),$(pr 5 '{"author":{"login":"renovate[bot]","is_bot":true}}'),$(pr 6 '{"baseRefName":"other"}')]"
 expect "watch: own PRs, bots and unwatched branches are skipped" "no changes" "$(watch "$wdir" "$skipped")"
+
+# Own PRs are left out of the search itself, so they don't fill the list limit,
+# and the window is the last 2 days to the second.
+log="$work/watch-args.log"; : > "$log"
+STUB_ARGS_LOG="$log" watch "$wdir" "$skipped" >/dev/null
+search=$(grep '^pr list' "$log" | grep -oE 'updated:>=[^ ]+ -author:[^ ]+' | head -1)
+[ -n "$search" ] && pass || fail "watch: search must hold the window and -author:<me>, got: $(cat "$log")"
+expect "watch: own PRs are excluded in the search" "-author:me" "$search"
+since=${search#updated:>=}; since=${since%% *}
+since_s=$(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$since" +%s 2>/dev/null || date -u -d "$since" +%s)
+age=$(( $(date -u +%s) - since_s ))
+[ "$age" -ge $((2 * 86400 - 60)) ] && [ "$age" -le $((2 * 86400 + 60)) ] && pass || fail "watch: window must be 2 days to the second, got $since ($age s)"
 
 cp "$wdir/snapshot.jsonl" "$work/snap.before"
 out=$(PATH="$stub:$PATH" STUB_PR_FAIL=1 bash "$watch_prs" --state "$wdir" --bases dev --once o/r 2>&1); code=$?
